@@ -1,4 +1,4 @@
-import { api, createDateInput, createDialog, h, isoToVn } from "@tori/ui";
+import { api, createDateInput, createDialog, h, isoToVn, swrGet } from "@tori/ui";
 import { createGarden, type Garden } from "./dandelion";
 
 export interface Note {
@@ -149,8 +149,10 @@ export function mount(root: HTMLElement): void {
   const footer = h("div", { class: "note-footer" });
 
   async function reload() {
-    notes = await api.get<Note[]>("/api/notes");
-    render();
+    await swrGet<Note[]>("/api/notes", undefined, (data) => {
+      notes = data;
+      render();
+    });
   }
 
   async function update(note: Note, patch: Partial<Pick<Note, "content" | "due" | "done">>) {

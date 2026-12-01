@@ -1,4 +1,4 @@
-import { api, h } from "@tori/ui";
+import { getCached, h, peekCache } from "@tori/ui";
 import { fmtRange, monthGrid, spanText, toIso, todayIso, WEEKDAYS } from "./dates";
 import { loadDraft } from "./draft";
 import { openEventForm } from "./event-form";
@@ -217,7 +217,7 @@ export class CalendarView {
     const cached = this.lunarCache.get(key);
     if (cached) return cached;
     try {
-      const list = await api.get<LunarDay[]>("/api/lunar/range", {
+      const list = await getCached<LunarDay[]>("/api/lunar/range", {
         start: toIso(days[0]),
         end: toIso(days[days.length - 1]),
       });
@@ -417,37 +417,59 @@ export class CalendarView {
     const days = monthGrid(this.year, this.month);
     this.syncPicker();
     this.syncUrl();
-    try {
-      const [occs, found, lunar, tracked] = await Promise.all([
-        api.get<Occurrence[]>("/api/occurrences", {
-          start: toIso(days[0]),
-          end: toIso(days[days.length - 1]),
+    const occParams = { start: toIso(days[0]), end: toIso(days[days.length - 1]), q: this.query };
+    const foundParams = this.query
+      ? {
+          start: `${this.filterYear}-01-01`,
+          end: `${this.filterYear}-12-31`,
           q: this.query,
-        }),
-        this.query
-          ? api.get<Occurrence[]>("/api/occurrences", {
-              start: `${this.filterYear}-01-01`,
-              end: `${this.filterYear}-12-31`,
-              q: this.query,
-              holidays: true, // kết quả lọc có cả ngày lễ (lưới lịch thì không, ngày lễ đã ở góc ô)
-            })
-          : Promise.resolve(null),
+          holidays: true, // kết quả lọc có cả ngày lễ (lưới lịch thì không, ngày lễ đã ở góc ô)
+        }
+      : null;
+    // Có bản đã lưu của lần mở trước: hiện ngay, rồi thay bằng bản mới tải về nếu khác
+    const lunarList = peekCache<LunarDay[]>("/api/lunar/range", { start: occParams.start, end: occParams.end });
+    const cached = [
+      peekCache<Occurrence[]>("/api/occurrences", occParams),
+      foundParams ? peekCache<Occurrence[]>("/api/occurrences", foundParams) : null,
+      this.lunarCache.get(`${this.year}-${this.month}`) ??
+        (lunarList ? new Map(lunarList.map((d) => [d.date, d])) : undefined),
+      peekCache<TrackedList>("/api/tracked"),
+    ] as const;
+    const [cOccs, cFound, cLunar, cTracked] = cached;
+    const shown = cOccs !== undefined && cFound !== undefined && cLunar !== undefined && cTracked !== undefined;
+    if (shown) this.show(days, cOccs, cFound, cLunar, cTracked);
+    try {
+      const fresh = await Promise.all([
+        getCached<Occurrence[]>("/api/occurrences", occParams),
+        foundParams ? getCached<Occurrence[]>("/api/occurrences", foundParams) : Promise.resolve(null),
         this.lunarFor(days),
-        api.get<TrackedList>("/api/tracked"),
+        getCached<TrackedList>("/api/tracked"),
       ]);
       if (seq !== this.loadSeq) return; // đã có lần tải mới hơn
       this.error.hidden = true;
-      this.occs = occs;
-      this.lunar = lunar;
-      this.renderGrid(days, occs, lunar);
-      this.renderAgenda();
-      this.renderResults(found);
-      this.renderTracked(tracked);
+      const json = (x: typeof cached | typeof fresh) => JSON.stringify([x[0], x[1], [...(x[2]?.values() ?? [])], x[3]]);
+      if (shown && json(cached) === json(fresh)) return; // bản đã lưu vẫn đúng: không vẽ lại
+      this.show(days, ...fresh);
     } catch (e) {
       if (seq !== this.loadSeq) return;
       this.error.textContent = `Không tải được dữ liệu: ${(e as Error).message}`;
       this.error.hidden = false;
     }
+  }
+
+  private show(
+    days: Date[],
+    occs: Occurrence[],
+    found: Occurrence[] | null,
+    lunar: Map<string, LunarDay>,
+    tracked: TrackedList,
+  ): void {
+    this.occs = occs;
+    this.lunar = lunar;
+    this.renderGrid(days, occs, lunar);
+    this.renderAgenda();
+    this.renderResults(found);
+    this.renderTracked(tracked);
   }
 
   private renderGrid(days: Date[], occs: Occurrence[], lunar: Map<string, LunarDay>): void {

@@ -1,6 +1,6 @@
 import "@tori/ui/style.css";
 import "./style.css";
-import { api, ApiError, getMeta, h, mountHeader, type AuthConfig, type Me } from "@tori/ui";
+import { api, ApiError, getMeta, h, mountHeader, peekCache, setCacheUser, swrGet, type AuthConfig, type Me } from "@tori/ui";
 import { renderStructured, updatedLine, type Structure } from "./reader";
 
 type Edition = "morning" | "weekly" | "tech";
@@ -108,7 +108,7 @@ class NewsView {
         h("div", { class: "news-layout" }, this.list, this.reader),
       ),
     );
-    void api.get<Status>("/api/status").then((s) => this.renderStatus(s));
+    void swrGet<Status>("/api/status", undefined, (s) => this.renderStatus(s));
     void this.loadList();
   }
 
@@ -136,12 +136,17 @@ class NewsView {
 
   private async loadList(): Promise<void> {
     const seq = ++this.loadSeq;
-    const items = await api.get<BulletinSummary[]>("/api/bulletins", { q: this.query });
-    if (seq !== this.loadSeq) return;
-    this.items = items;
-    if (!items.some((b) => b.id === this.selectedId)) this.selectedId = items[0]?.id ?? null;
-    this.renderList();
-    await this.loadBulletin();
+    let first = true;
+    await swrGet<BulletinSummary[]>("/api/bulletins", { q: this.query }, (items) => {
+      if (seq !== this.loadSeq) return;
+      const prev = this.selectedId;
+      this.items = items;
+      if (!items.some((b) => b.id === this.selectedId)) this.selectedId = items[0]?.id ?? null;
+      this.renderList();
+      // danh sách mới tải về chỉ khác bản đã lưu: không mở lại bản tin đang đọc
+      if (first || this.selectedId !== prev) void this.loadBulletin();
+      first = false;
+    });
   }
 
   private renderList(): void {
@@ -229,26 +234,28 @@ class NewsView {
       return;
     }
     const id = this.selectedId;
-    const b = await api.get<Bulletin>(`/api/bulletins/${id}`);
-    if (id !== this.selectedId) return;
-    this.disposeReader?.();
-    this.disposeReader = null;
-    const body = h("div", { class: "news-body" });
-    if (b.structure) {
-      // Bài đã tách mục: mục lục + thẻ tin
-      const view = renderStructured(b.structure);
-      this.disposeReader = view.dispose;
-      body.append(...view.nodes);
-    } else {
-      body.innerHTML = b.html; // HTML do backend dựng từ markdown: đã escape HTML trong bài, chặn link javascript:
-    }
-    this.reader.replaceChildren(
-      h("h1", { class: "news-title" }, b.title),
-      h("p", { class: "muted news-meta" }, `${EDITION[b.edition]} · nhận lúc ${timeLabel(b.received_at)}`),
-      b.structure ? updatedLine(b.structure) ?? "" : "",
-      body,
-    );
-    if (scroll) this.reader.scrollIntoView({ behavior: "smooth", block: "start" });
+    await swrGet<Bulletin>(`/api/bulletins/${id}`, undefined, (b) => {
+      if (id !== this.selectedId) return;
+      this.disposeReader?.();
+      this.disposeReader = null;
+      const body = h("div", { class: "news-body" });
+      if (b.structure) {
+        // Bài đã tách mục: mục lục + thẻ tin
+        const view = renderStructured(b.structure);
+        this.disposeReader = view.dispose;
+        body.append(...view.nodes);
+      } else {
+        body.innerHTML = b.html; // HTML do backend dựng từ markdown: đã escape HTML trong bài, chặn link javascript:
+      }
+      this.reader.replaceChildren(
+        h("h1", { class: "news-title" }, b.title),
+        h("p", { class: "muted news-meta" }, `${EDITION[b.edition]} · nhận lúc ${timeLabel(b.received_at)}`),
+        b.structure ? updatedLine(b.structure) ?? "" : "",
+        body,
+      );
+      if (scroll) this.reader.scrollIntoView({ behavior: "smooth", block: "start" });
+      scroll = false;
+    });
   }
 }
 
@@ -289,14 +296,23 @@ async function boot() {
     main.replaceChildren(h("p", { class: "muted news-gate" }, "Đăng nhập để xem bản tin."));
     return;
   }
-  try {
-    await api.get<Status>("/api/status");
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 403) {
-      main.replaceChildren(h("p", { class: "muted news-gate" }, e.message));
-      return;
-    }
-    throw e;
+  setCacheUser(me.sub);
+  // Chỉ chủ được xem. Đã xem được ở lần trước (có trạng thái đã lưu): mở luôn, kiểm tra ở nền
+  const gate = api.get<Status>("/api/status").then(
+    () => null,
+    (e) => {
+      if (e instanceof ApiError && e.status === 403) return e.message;
+      throw e;
+    },
+  );
+  const denied = (message: string | null) => {
+    if (message) main.replaceChildren(h("p", { class: "muted news-gate" }, message));
+    return message !== null;
+  };
+  if (peekCache<Status>("/api/status") === undefined) {
+    if (denied(await gate)) return;
+  } else {
+    void gate.then(denied);
   }
   new NewsView(main).start();
 }

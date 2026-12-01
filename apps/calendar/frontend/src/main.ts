@@ -1,6 +1,6 @@
 import "@tori/ui/style.css";
 import "./style.css";
-import { api, ApiError, getMeta, h, mountHeader, type AuthConfig, type Me } from "@tori/ui";
+import { api, ApiError, getMeta, h, mountHeader, setCacheUser, type AuthConfig, type Me } from "@tori/ui";
 import { CalendarView } from "./calendar-view";
 import { renderLogin } from "./login";
 
@@ -30,6 +30,7 @@ async function boot() {
     renderLogin(main, await api.get<AuthConfig>("/api/auth/config"));
     return;
   }
+  setCacheUser(me.sub);
   new CalendarView(main).start();
 }
 
