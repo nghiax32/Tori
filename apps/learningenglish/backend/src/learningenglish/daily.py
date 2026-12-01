@@ -4,16 +4,17 @@
 import random
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from tori_core import get_identity
 
 from learningenglish.api import LEADERBOARD_SIZE, today
 from learningenglish.daily_words import DAILY_WORDS
 from learningenglish.models import EnglishDaily, EnglishDailyAnswer, User
-from learningenglish.users import SessionDep, UserDep, display_name, now
+from learningenglish.users import SessionDep, UserDep, current_user, display_name, now
 
 router = APIRouter(prefix="/api/english/daily", tags=["english"])
 
@@ -21,8 +22,23 @@ LENGTH = 5
 MAX_GUESSES = 6
 
 
+# Từ của ngày gần nhất đã đọc từ database: cả ngày không đổi, nên khỏi hỏi database mỗi lượt đoán
+_cached: EnglishDailyAnswer | None = None
+
+
 def answer_for(session: Session, day: date) -> EnglishDailyAnswer:
     """Từ của ngày `day`: chọn ngẫu nhiên lần đầu (tránh các từ đã dùng gần đây) rồi lưu lại."""
+    global _cached
+    cached = _cached
+    if cached is not None and cached.day == day:
+        return cached
+    a = _load_answer(session, day)
+    # bản sao không gắn với session nào, dùng chung được giữa các request
+    _cached = EnglishDailyAnswer(day=a.day, word=a.word, ipa=a.ipa, meaning=a.meaning)
+    return a
+
+
+def _load_answer(session: Session, day: date) -> EnglishDailyAnswer:
     a = session.get(EnglishDailyAnswer, day)
     if a is not None:
         return a
@@ -98,14 +114,6 @@ class DailyBoardOut(BaseModel):
     mine: DailyRow | None
 
 
-def _state(session: Session, user: User, day: date) -> EnglishDaily:
-    d = session.get(EnglishDaily, (user.id, day))
-    if d is None:
-        d = EnglishDaily(user_id=user.id, day=day, guesses=[], solved=False)
-        session.add(d)
-    return d
-
-
 def _out(d: EnglishDaily, a: EnglishDailyAnswer) -> DailyOut:
     over = d.solved or len(d.guesses) >= MAX_GUESSES
     return DailyOut(
@@ -127,13 +135,23 @@ def daily(user: UserDep, session: SessionDep) -> DailyOut:
 
 
 @router.post("/guess")
-def guess(body: GuessIn, user: UserDep, session: SessionDep) -> DailyOut:
+def guess(body: GuessIn, request: Request, session: SessionDep) -> DailyOut:
     day = today()
+    # một query lấy cả người chơi lẫn các lượt đã đoán hôm nay (database ở xa thì mỗi query đều tốn thời gian)
+    email = get_identity(request).email.strip().lower()
+    row = session.execute(
+        select(User, EnglishDaily)
+        .outerjoin(EnglishDaily, (EnglishDaily.user_id == User.id) & (EnglishDaily.day == day))
+        .where(User.email == email)
+    ).first()
+    user, d = row.tuple() if row else (current_user(request, session), None)
     a = answer_for(session, day)
     word = body.guess.strip().lower()
     if len(word) != LENGTH or not word.isascii() or not word.isalpha():
         raise HTTPException(status_code=422, detail=f"Cần đúng {LENGTH} chữ cái tiếng Anh")
-    d = _state(session, user, day)
+    if d is None:
+        d = EnglishDaily(user_id=user.id, day=day, guesses=[], solved=False)
+        session.add(d)
     if d.solved or len(d.guesses) >= MAX_GUESSES:
         raise HTTPException(status_code=409, detail="Hôm nay bạn đã chơi xong, mai quay lại nhé")
     t = now()

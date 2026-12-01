@@ -34,7 +34,7 @@ export function mount({ stage, side, refreshStats }: ModeCtx): () => void {
   let alive = true;
   let state: DailyState | null = null;
   let typing = "";
-  let busy = false;
+  let pending: string | null = null; // từ đã gửi, đang chờ server chấm
 
   const boardList = h("div", { class: "rank-list" });
   side.replaceChildren(
@@ -89,12 +89,13 @@ export function mount({ stage, side, refreshStats }: ModeCtx): () => void {
     const rows = [];
     for (let r = 0; r < state.max_guesses; r++) {
       const g = state.guesses[r];
-      const current = !g && r === state.guesses.length && !state.over;
-      const letters = g ? g.word : current ? typing : "";
+      const waiting = !g && pending !== null && r === state.guesses.length;
+      const current = !g && r === state.guesses.length + (pending === null ? 0 : 1) && !state.over;
+      const letters = g ? g.word : waiting ? pending! : current ? typing : "";
       rows.push(
         h(
           "div",
-          { class: `daily__row${current ? " is-current" : ""}`, role: "row" },
+          { class: `daily__row${current ? " is-current" : ""}${waiting ? " is-pending" : ""}`, role: "row", "aria-busy": waiting ? "true" : null },
           Array.from({ length: state.length }, (_, i) => {
             const ch = letters[i] ?? "";
             const mark = g?.marks[i];
@@ -153,9 +154,11 @@ export function mount({ stage, side, refreshStats }: ModeCtx): () => void {
     h("button", { type: "button", class: `daily__key ${cls}`, onclick: () => press(value), "aria-label": value === "Enter" ? "Đoán" : value === "Backspace" ? "Xoá chữ" : label }, label);
 
   const press = (k: string) => {
-    if (!state || state.over || busy) return;
-    if (k === "Enter") void submit();
-    else if (k === "Backspace") typing = typing.slice(0, -1);
+    // đang chờ chấm lượt trước vẫn gõ được lượt sau (nếu còn lượt), chỉ chưa gửi được
+    if (!state || state.over || state.guesses.length + (pending === null ? 0 : 1) >= state.max_guesses) return;
+    if (k === "Enter") {
+      if (pending === null) void submit();
+    } else if (k === "Backspace") typing = typing.slice(0, -1);
     else if (/^[a-z]$/i.test(k) && typing.length < state.length) typing += k.toLowerCase();
     else return;
     statusEl.textContent = "";
@@ -169,20 +172,28 @@ export function mount({ stage, side, refreshStats }: ModeCtx): () => void {
       gridEl.querySelector(".daily__row.is-current")?.classList.add("is-shake");
       return;
     }
-    busy = true;
+    // hiện ngay chữ vừa đoán (đang chờ chấm) và cho gõ tiếp, không bắt chờ server
+    const sent = typing;
+    pending = sent;
+    typing = "";
+    render();
     try {
-      state = await api.post<DailyState>("/api/english/daily/guess", { guess: typing });
-      typing = "";
+      const next = await api.post<DailyState>("/api/english/daily/guess", { guess: sent });
       if (!alive) return;
+      state = next;
+      pending = null;
+      if (state.over) typing = "";
       render();
       if (state.over) {
         refreshStats();
         void loadBoard();
       }
     } catch (e) {
+      if (!alive) return;
+      pending = null;
+      if (!typing) typing = sent; // gửi lỗi: trả lại chữ đã gõ để sửa hoặc gửi lại
+      render();
       statusEl.textContent = e instanceof ApiError ? e.message : "Không gửi được lượt đoán.";
-    } finally {
-      busy = false;
     }
   };
 

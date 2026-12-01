@@ -616,6 +616,19 @@
   border-color: var(--muted);
   animation: eng-pop 0.15s ease-out;
 }
+/* lượt vừa gửi, đang chờ server chấm: các ô lật lần lượt */
+.daily__row.is-pending .daily__tile {
+  border-color: var(--muted);
+  animation: daily-pending 0.8s ease-in-out infinite;
+}
+.daily__row.is-pending .daily__tile:nth-child(2) { animation-delay: 0.08s; }
+.daily__row.is-pending .daily__tile:nth-child(3) { animation-delay: 0.16s; }
+.daily__row.is-pending .daily__tile:nth-child(4) { animation-delay: 0.24s; }
+.daily__row.is-pending .daily__tile:nth-child(5) { animation-delay: 0.32s; }
+@keyframes daily-pending {
+  0%, 60%, 100% { transform: none; }
+  30% { transform: rotateX(70deg); }
+}
 .daily__tile.is-hit,
 .daily__key.is-hit {
   border-color: var(--ok-line);
