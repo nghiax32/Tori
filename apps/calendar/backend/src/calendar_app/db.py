@@ -2,7 +2,7 @@ from collections.abc import Iterator
 
 from datetime import date
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, inspect
 from sqlalchemy.orm import Session, sessionmaker
 from tori_core import make_engine
 
@@ -15,7 +15,8 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
 def _columns(conn: Connection, table: str) -> set[str]:
-    return {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+    insp = inspect(conn)
+    return {col["name"] for col in insp.get_columns(table)} if insp.has_table(table) else set()
 
 
 def _migrate_annual_rows(conn: Connection) -> None:
@@ -79,7 +80,7 @@ def _migrate_category(conn: Connection) -> None:
 
 def init_db() -> None:
     with engine.begin() as conn:
-        if "events" in {row[0] for row in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")}:
+        if inspect(conn).has_table("events"):
             _migrate_annual_rows(conn)
             _add_tracked(conn)
             _add_holiday_key(conn)

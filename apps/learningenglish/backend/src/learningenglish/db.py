@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, inspect, select
 from sqlalchemy.orm import Session, sessionmaker
 from tori_core import make_engine
 
@@ -25,8 +25,8 @@ def init_db() -> None:
 
 def _add_column(conn: Connection, table: str, column: str, ddl: str) -> None:
     """Thêm cột cho DB tạo trước khi có tính năng cần cột đó (bảng chưa có thì create_all sẽ tạo đủ)."""
-    cols = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
-    if cols and column not in cols:
+    insp = inspect(conn)
+    if insp.has_table(table) and column not in {col["name"] for col in insp.get_columns(table)}:
         conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 

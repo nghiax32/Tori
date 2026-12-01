@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
 
     data_dir: Path = Path("data")
+    # Postgres (VD Neon): postgresql://... , mỗi app một schema. Trống hoặc "sqlite": SQLite trong DATA_DIR
+    database_url: str = ""
     static_dir: Path | None = None
     timezone: str = "Asia/Ho_Chi_Minh"
 

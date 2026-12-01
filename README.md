@@ -68,7 +68,8 @@ Vite chuyển các request `/api/*` sang backend. Cổng của từng app ghi tr
 (`dev_backend_port`, `dev_frontend_port`). Hub dùng 8000/5173.
 
 Khi `TORI_ENV=dev` và chưa cấu hình Google, trang đăng nhập có nút **Đăng nhập dev** (nhập
-email bất kỳ). Dữ liệu SQLite nằm ở `data/<app>.db`.
+email bất kỳ). Dữ liệu SQLite nằm ở `data/<app>.db`; đặt `DATABASE_URL` (Postgres, VD Neon) trong
+`.env` thì mọi app dùng database đó, mỗi app một schema.
 
 ### Cách 2: chạy toàn bộ như trên server
 

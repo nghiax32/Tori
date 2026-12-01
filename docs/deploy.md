@@ -7,9 +7,11 @@ Bức tranh tổng thể:
 ```
 Trình duyệt ──https──> VPS ──> Caddy (cổng 80/443, tự cấp HTTPS)
                                  ├── tori.com          -> container hub
-                                 ├── calendar.tori.com -> container calendar (SQLite trong volume)
-                                 ├── news.tori.com     -> container news (SQLite trong volume, đọc Gmail)
+                                 ├── calendar.tori.com -> container calendar
+                                 ├── news.tori.com     -> container news (đọc Gmail)
                                  └── <app>.tori.com    -> container <app>
+                                      dữ liệu: SQLite trong volume của từng container,
+                                      hoặc Postgres (VD Neon) nếu đặt DATABASE_URL
 
 GitHub push main ──> Actions: test -> build image app thay đổi -> GHCR -> SSH vào VPS -> restart app đó
 ```
@@ -29,7 +31,8 @@ Chưa cần cấu hình gì, bước 3 mới trỏ domain.
 ## 2. Thuê VPS
 
 Gợi ý: Hetzner (gói CX22, 2 vCPU / 4 GB RAM) hoặc DigitalOcean / Vultr gói 1–2 GB RAM.
-Mỗi app tốn khoảng 50–80 MB RAM.
+Mỗi app tốn khoảng 50–80 MB RAM. Nếu dữ liệu để trên Neon (`DATABASE_URL`, bước 5), chọn VPS
+ở cùng khu vực với database (VD Singapore): mỗi query phải đi tới database, ở xa thì trang chậm hẳn.
 
 Khi tạo VPS:
 
@@ -165,6 +168,7 @@ GMAIL_CLIENT_ID=<từ scripts/gmail_auth.py, bước 4b>
 GMAIL_CLIENT_SECRET=<như trên>
 GMAIL_REFRESH_TOKEN=<như trên>
 NEWS_OWNER_EMAILS=<email của bạn>
+DATABASE_URL=<connection string Neon, bản không pooled; để trống = SQLite trong volume>
 IMAGE_PREFIX=ghcr.io/<github-user>/tori
 HTTP_PORT=80
 HTTPS_PORT=443
@@ -276,7 +280,16 @@ Lần deploy tiếp theo của CI sẽ đưa app về `latest`.
 
 ### Sao lưu dữ liệu
 
-Dữ liệu mỗi app là một file SQLite trong volume Docker (ví dụ volume `tori_calendar_data`,
+**Dùng Neon (`DATABASE_URL`)**: Neon tự giữ lịch sử để khôi phục về thời điểm trước (thời gian
+giữ tuỳ gói). Muốn có bản sao riêng thì dump cả database (mọi app, mỗi app một schema):
+
+```bash
+docker run --rm --env-file .env postgres:18-alpine sh -c 'pg_dump --no-owner "$DATABASE_URL"' > tori-$(date +%F).sql
+```
+
+Image `postgres` phải cùng hoặc mới hơn phiên bản Postgres trên Neon.
+
+**Dùng SQLite**: dữ liệu mỗi app là một file SQLite trong volume Docker (ví dụ volume `tori_calendar_data`,
 `tori_news_data`).
 Sao lưu an toàn khi app đang chạy:
 
@@ -289,6 +302,19 @@ docker compose cp calendar:/data/backup.db ./calendar-$(date +%F).db
 Sau đó tải file về máy: `scp deploy@<IP>:~/tori/calendar-*.db .`
 
 Nên làm định kỳ, ví dụ bằng cron trên VPS, và giữ bản sao ở ngoài VPS.
+
+### Chuyển dữ liệu từ SQLite sang Neon
+
+Làm từ máy có repo, với `DATABASE_URL` của Neon trong `.env`. Với mỗi app (VD `calendar`):
+
+```bash
+docker compose stop calendar                      # để file SQLite không đổi trong lúc chép
+docker compose cp calendar:/data ./calendar-data  # trên VPS: chép rồi scp thư mục này về máy
+uv run scripts/sqlite_to_postgres.py calendar ./calendar-data/calendar.db
+```
+
+Script chỉ chép vào bảng còn trống và in số dòng mỗi bảng. Xong thì đặt `DATABASE_URL` trong
+`.env` của nơi chạy app rồi `docker compose up -d`. Volume SQLite cũ vẫn giữ nguyên, dùng làm bản sao.
 
 ---
 
