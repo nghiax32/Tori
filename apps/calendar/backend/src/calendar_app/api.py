@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import delete, exists, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager, selectinload
 from tori_core import Identity, get_identity
 
 from calendar_app import generator
@@ -112,8 +112,9 @@ def _lunar_label(event: Event) -> str | None:
     return LunarDate(event.rule_day, event.rule_month, 0, event.rule_leap).label()
 
 
-def _event_out(session: Session, event: Event) -> EventOut:
-    count, last = session.execute(
+def _event_out(session: Session, event: Event, stats: tuple[int, date | None] | None = None) -> EventOut:
+    """`stats` (số lần, ngày bắt đầu gần nhất) đã tính sẵn thì không phải query lại."""
+    count, last = stats or session.execute(
         select(func.count(Occurrence.id), func.max(Occurrence.start_date)).where(Occurrence.event_id == event.id)
     ).one()
     return EventOut(
@@ -278,19 +279,21 @@ def list_events(
 ) -> list[EventOut]:
     """Danh sách sự kiện, dùng gần đây nhất xếp trước. `q` khớp không dấu, ví dụ 'thay dau'."""
     last = func.max(Occurrence.start_date)
+    # Số lần, ngày gần nhất và nhãn lấy luôn trong 2 query, không query riêng từng sự kiện
     stmt = (
-        select(Event)
+        select(Event, func.count(Occurrence.id), last)
         .outerjoin(Occurrence, Occurrence.event_id == Event.id)
         .where(Event.user_id == user.id)
         .group_by(Event.id)
         .order_by(last.desc().nulls_last(), Event.title)
+        .options(selectinload(Event.labels))
         .limit(limit)
     )
     if q.strip():
         stmt = stmt.where(Event.title_norm.contains(normalize_title(q), autoescape=True))
     if not include_archived:
         stmt = stmt.where(Event.archived_at.is_(None))
-    return [_event_out(session, e) for e in session.scalars(stmt)]
+    return [_event_out(session, e, (count, last_date)) for e, count, last_date in session.execute(stmt)]
 
 
 @router.post("/events", status_code=201)
@@ -427,7 +430,7 @@ def list_occurrences(
         select(Occurrence)
         .join(Event)
         .where(*filters, *occ_filters, Occurrence.start_date <= end, Occurrence.end_date >= start)
-        .options(selectinload(Occurrence.labels))
+        .options(contains_eager(Occurrence.event), selectinload(Occurrence.labels))
     )
     result = [_occ_out(o) for o in session.scalars(stmt)]
 
@@ -494,7 +497,9 @@ def tracked(user: UserDep, session: SessionDep) -> TrackedOut:
     past: list[TrackedItem] = []
     active = [Event.user_id == user.id, Event.archived_at.is_(None)]
 
-    annual = session.scalars(select(Event).where(*active, Event.kind == "annual", Event.tracked.is_(True)))
+    annual = session.scalars(
+        select(Event).where(*active, Event.kind == "annual", Event.tracked.is_(True)).options(selectinload(Event.labels))
+    )
     for event in annual:
         dates = sorted(
             d
@@ -509,20 +514,16 @@ def tracked(user: UserDep, session: SessionDep) -> TrackedOut:
         if prev:
             past.append(TrackedItem(occurrence=_annual_out(event, prev), days=(today - prev).days))
 
-    occasional = session.scalars(select(Event).where(*active, Event.kind == "occasional", Event.tracked.is_(True)))
+    occasional = list(
+        session.scalars(select(Event).where(*active, Event.kind == "occasional", Event.tracked.is_(True)))
+    )
+    ids = [e.id for e in occasional]
+    nexts = _first_occurrence(session, ids, Occurrence.end_date >= today, Occurrence.start_date, Occurrence.id)
+    prevs = _first_occurrence(
+        session, ids, Occurrence.end_date < today, Occurrence.end_date.desc(), Occurrence.id.desc()
+    )
     for event in occasional:
-        nxt = session.scalar(
-            select(Occurrence)
-            .where(Occurrence.event_id == event.id, Occurrence.end_date >= today)
-            .order_by(Occurrence.start_date, Occurrence.id)
-            .limit(1)
-        )
-        prev = session.scalar(
-            select(Occurrence)
-            .where(Occurrence.event_id == event.id, Occurrence.end_date < today)
-            .order_by(Occurrence.end_date.desc(), Occurrence.id.desc())
-            .limit(1)
-        )
+        nxt, prev = nexts.get(event.id), prevs.get(event.id)
         if nxt:
             upcoming.append(TrackedItem(occurrence=_occ_out(nxt), days=max((nxt.start_date - today).days, 0)))
         if prev:
@@ -531,6 +532,21 @@ def tracked(user: UserDep, session: SessionDep) -> TrackedOut:
     upcoming.sort(key=lambda x: (x.days, x.occurrence.title))
     past.sort(key=lambda x: (x.days, x.occurrence.title))
     return TrackedOut(today=today, upcoming=upcoming, past=past)
+
+
+def _first_occurrence(session: Session, event_ids: list[int], where, *order_by) -> dict[int, Occurrence]:
+    """Với mỗi sự kiện trong `event_ids`: lần đầu tiên (theo `order_by`) thoả `where`, gộp trong một query."""
+    if not event_ids:
+        return {}
+    rank = func.row_number().over(partition_by=Occurrence.event_id, order_by=order_by).label("rank")
+    ranked = select(Occurrence.id, rank).where(Occurrence.event_id.in_(event_ids), where).subquery()
+    stmt = (
+        select(Occurrence)
+        .join(ranked, ranked.c.id == Occurrence.id)
+        .where(ranked.c.rank == 1)
+        .options(selectinload(Occurrence.labels))
+    )
+    return {o.event_id: o for o in session.scalars(stmt)}
 
 
 # ---------- âm lịch ----------

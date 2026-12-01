@@ -31,7 +31,9 @@ def _postgres_engine(url: str, schema: str) -> Engine:
     # timezone=UTC: cột DateTime(timezone=True) trả về giờ UTC như khi dùng SQLite
     engine = create_engine(
         make_url(url).set(drivername="postgresql+psycopg"),
-        pool_pre_ping=True,  # Neon tự tắt khi không dùng: kết nối cũ trong pool có thể đã đứt
+        # Neon tự tắt sau 5 phút không dùng, làm đứt kết nối: bỏ kết nối đã mở quá 4 phút thay vì
+        # kiểm tra (ping) mỗi lần lấy kết nối, vì mỗi lần ping tốn một lượt đi về database
+        pool_recycle=240,
         connect_args={"options": f"-c search_path={schema} -c timezone=UTC"},
     )
 
