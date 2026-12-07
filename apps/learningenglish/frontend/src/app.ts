@@ -16,11 +16,11 @@ interface Stats {
   streak: number;
 }
 
-const MODES: { id: string; label: string; mount: ModeMount }[] = [
-  { id: "match", label: "Ghép cặp", mount: match },
-  { id: "listen", label: "Nghe – chép", mount: listen },
-  { id: "fill", label: "Điền vào câu", mount: fill },
-  { id: "daily", label: "Từ của ngày", mount: daily },
+const MODES: { id: string; label: string; icon: string; hint: string; mount: ModeMount }[] = [
+  { id: "match", label: "Ghép cặp", icon: "🧩", hint: "Nối từ với nghĩa", mount: match },
+  { id: "listen", label: "Nghe – chép", icon: "🎧", hint: "Nghe rồi gõ lại", mount: listen },
+  { id: "fill", label: "Điền vào câu", icon: "✍️", hint: "Chọn từ hợp câu", mount: fill },
+  { id: "daily", label: "Từ của ngày", icon: "🎯", hint: "Đoán từ 5 chữ cái", mount: daily },
 ];
 const MODE_KEY = "learningenglish.mode";
 
@@ -86,11 +86,12 @@ export function mount(root: HTMLElement): () => void {
           {
             type: "button",
             role: "tab",
-            class: "eng__tab",
+            class: `eng__tab eng__tab--${m.id}`,
             "aria-selected": String(m.id === id),
             onclick: () => m.id !== id && open(m.id),
           },
-          m.label,
+          h("span", { class: "eng__tab-icon", "aria-hidden": "true" }, m.icon),
+          h("span", { class: "eng__tab-text" }, h("span", { class: "eng__tab-label" }, m.label), h("small", {}, m.hint)),
         ),
       ),
     );
