@@ -7,7 +7,6 @@ const TAU = Math.PI * 2;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const darkScheme = matchMedia("(prefers-color-scheme: dark)");
 
 // Kích thước ảnh một hạt (px CSS); (SEED_AX, SEED_AY) là điểm tụ của chùm tơ = vị trí của hạt
 const SEED_W = 56;
@@ -40,7 +39,7 @@ interface Palette {
 function readPalette(): Palette {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  const dark = darkScheme.matches;
+  const dark = document.documentElement.dataset.theme === "dark";
   return {
     dark,
     skyTop: dark ? "#0c1326" : "#b7d5ef",
@@ -771,7 +770,9 @@ export function createGarden(
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("click", onClick);
-  darkScheme.addEventListener("change", onScheme);
+  // Giao diện sáng/tối đổi (nút trên thanh tiêu đề hoặc máy đổi khi chọn Tự động): vẽ lại bằng màu mới
+  const themeObserver = new MutationObserver(onScheme);
+  themeObserver.observe(document.documentElement, { attributeFilter: ["data-theme"] });
   const observer = new ResizeObserver(() => resize());
   observer.observe(host);
   resize();
@@ -782,7 +783,7 @@ export function createGarden(
     destroy() {
       cancelAnimationFrame(raf);
       observer.disconnect();
-      darkScheme.removeEventListener("change", onScheme);
+      themeObserver.disconnect();
       host.replaceChildren();
     },
   };

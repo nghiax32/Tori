@@ -7,15 +7,13 @@
   --near-line: #c49a0c;
   --near-fg: #866600;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ok-bg: #182b20;
-    --ok-line: #5cbf84;
-    --ok-fg: #8fdcaf;
-    --near-bg: #2f2a14;
-    --near-line: #c9a43a;
-    --near-fg: #f2d675;
-  }
+:root[data-theme="dark"] {
+  --ok-bg: #182b20;
+  --ok-line: #5cbf84;
+  --ok-fg: #8fdcaf;
+  --near-bg: #2f2a14;
+  --near-line: #c9a43a;
+  --near-fg: #f2d675;
 }
 
 /* ---------- đăng nhập ---------- */
@@ -407,19 +405,17 @@
 .eng__tab--daily {
   --tab: #b8408a;
 }
-@media (prefers-color-scheme: dark) {
-  .eng__tab--match {
-    --tab: #7d93ff;
-  }
-  .eng__tab--listen {
-    --tab: #4fc7c4;
-  }
-  .eng__tab--fill {
-    --tab: #f0a24f;
-  }
-  .eng__tab--daily {
-    --tab: #ec82c0;
-  }
+[data-theme="dark"] .eng__tab--match {
+  --tab: #7d93ff;
+}
+[data-theme="dark"] .eng__tab--listen {
+  --tab: #4fc7c4;
+}
+[data-theme="dark"] .eng__tab--fill {
+  --tab: #f0a24f;
+}
+[data-theme="dark"] .eng__tab--daily {
+  --tab: #ec82c0;
 }
 .eng__tab {
   display: flex;

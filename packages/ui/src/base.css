@@ -176,6 +176,11 @@ a {
     padding-inline: 6px;
   }
 }
+/* Nút đổi giao diện sáng/tối (theme.ts): vuông, không bị co khi thanh tiêu đề chật */
+.tori-theme-btn {
+  width: 34px;
+  flex: none;
+}
 .tori-header__user {
   display: flex;
   align-items: center;

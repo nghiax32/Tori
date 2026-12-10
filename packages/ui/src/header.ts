@@ -1,6 +1,7 @@
 import type { Me } from "./api";
 import { openAccountDialog } from "./auth";
 import { h } from "./dom";
+import { createThemeToggle } from "./theme";
 
 export interface HeaderOptions {
   hubUrl: string;
@@ -84,6 +85,7 @@ export function mountHeader(target: HTMLElement, opts: HeaderOptions): void {
         opts.appName ? h("span", { class: "tori-header__app" }, opts.appName) : null,
         h("div", { class: "tori-header__spacer" }),
         createClock(),
+        createThemeToggle(opts.hubUrl),
         right,
       ),
     ),

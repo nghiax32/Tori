@@ -8,3 +8,5 @@ export type { DialogParts } from "./dialog";
 export { h } from "./dom";
 export { mountHeader } from "./header";
 export type { HeaderOptions } from "./header";
+export { createThemeToggle, getThemePref, setThemePref } from "./theme";
+export type { ThemePref } from "./theme";

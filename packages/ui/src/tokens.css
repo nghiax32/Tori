@@ -1,6 +1,6 @@
 /* Design tokens dùng chung. App chỉ dùng biến, không đặt màu cứng. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: #f6f5f2;
   --surface: #ffffff;
@@ -40,24 +40,23 @@
   --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.18);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161615;
-    --surface: #1f1f1d;
-    --surface-2: #2a2a27;
-    --text: #ecebe7;
-    --muted: #b0aba2;
-    --border: #393833;
-    --border-strong: #55534c;
-    --accent: #7d93ff;
-    --accent-hover: #97a8ff;
-    --accent-contrast: #10131f;
-    --accent-soft: #252b47;
-    --danger: #ff7b6b;
-    --danger-soft: #3a2220;
-    --focus: #97a8ff;
-    --brand-gradient: linear-gradient(120deg, #8ea0ff 0%, #b98cff 55%, #ff8fb1 100%);
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.5);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161615;
+  --surface: #1f1f1d;
+  --surface-2: #2a2a27;
+  --text: #ecebe7;
+  --muted: #b0aba2;
+  --border: #393833;
+  --border-strong: #55534c;
+  --accent: #7d93ff;
+  --accent-hover: #97a8ff;
+  --accent-contrast: #10131f;
+  --accent-soft: #252b47;
+  --danger: #ff7b6b;
+  --danger-soft: #3a2220;
+  --focus: #97a8ff;
+  --brand-gradient: linear-gradient(120deg, #8ea0ff 0%, #b98cff 55%, #ff8fb1 100%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 12px 40px rgb(0 0 0 / 0.5);
 }

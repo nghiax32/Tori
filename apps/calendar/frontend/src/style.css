@@ -15,22 +15,20 @@
   --off-fg: #b8304d;
   --lunar-fg: #8a3b0c; /* ngày âm mùng 1 / rằm */
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --annual-bg: #1d2544;
-    --annual-line: #7d93ff;
-    --annual-fg: #a9b8ff;
-    --occ-bg: #182b20;
-    --occ-line: #5cbf84;
-    --occ-fg: #8fdcaf;
-    --holiday-bg: #2f2a14;
-    --holiday-line: #e3c249;
-    --holiday-fg: #f2d675;
-    --off-bg: #3a1d25;
-    --off-line: #f0708a;
-    --off-fg: #ff9fb2;
-    --lunar-fg: #ffc59a;
-  }
+:root[data-theme="dark"] {
+  --annual-bg: #1d2544;
+  --annual-line: #7d93ff;
+  --annual-fg: #a9b8ff;
+  --occ-bg: #182b20;
+  --occ-line: #5cbf84;
+  --occ-fg: #8fdcaf;
+  --holiday-bg: #2f2a14;
+  --holiday-line: #e3c249;
+  --holiday-fg: #f2d675;
+  --off-bg: #3a1d25;
+  --off-line: #f0708a;
+  --off-fg: #ff9fb2;
+  --lunar-fg: #ffc59a;
 }
 
 /* Lịch và hai cột theo dõi cần nhiều chỗ: rộng hơn khung mặc định 1100px */

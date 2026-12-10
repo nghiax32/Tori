@@ -12,8 +12,19 @@ import { fileURLToPath } from "node:url";
 
 const ui = fileURLToPath(new URL("./src", import.meta.url));
 
+// Đặt <html data-theme> trước khi trang vẽ để không nháy màu (cùng cách đọc cookie với src/theme.ts)
+const themeScript =
+  'document.documentElement.dataset.theme=(document.cookie.match(/(?:^|; )tori_theme=(light|dark)(?:;|$)/)||[])[1]' +
+  '||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")';
+
 export function toriViteConfig(opts: { frontendPort: number; backendPort: number }): UserConfig {
   return {
+    plugins: [
+      {
+        name: "tori-theme",
+        transformIndexHtml: () => [{ tag: "script", children: themeScript, injectTo: "head-prepend" }],
+      },
+    ],
     resolve: {
       alias: [
         { find: /^@tori\/ui$/, replacement: `${ui}/index.ts` },
