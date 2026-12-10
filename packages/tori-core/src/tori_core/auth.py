@@ -1,4 +1,4 @@
-"""Đăng nhập Google (OpenID Connect) dùng chung cho mọi app.
+"""Đăng nhập Google (OpenID Connect) và username/mật khẩu (xem accounts.py), dùng chung cho mọi app.
 
 Danh tính người dùng được lưu trong cookie phiên (đã ký). Mỗi app tự quyết định có lưu
 người dùng vào DB của nó hay không, thông qua callback `on_login`.
@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from tori_core import accounts
 from tori_core.config import get_settings
 
 GOOGLE_METADATA_URL = "https://accounts.google.com/.well-known/openid-configuration"
@@ -29,6 +30,35 @@ class Identity:
 class DevLoginIn(BaseModel):
     email: str
     name: str | None = None
+
+
+class PasswordLoginIn(BaseModel):
+    username: str
+    password: str
+
+
+class SetPasswordIn(BaseModel):
+    username: str
+    password: str
+    current_password: str | None = None  # bắt buộc với tài khoản tự đăng ký (không gắn Google)
+
+
+PW_PREFIX = "pw:"
+
+
+def identity_of(account: accounts.Account) -> Identity:
+    """Tài khoản gắn Google: đúng danh tính Google đó. Tự đăng ký: danh tính riêng theo id tài khoản."""
+    if account.google_sub:
+        return Identity(sub=account.google_sub, email=account.email or "", name=account.name)
+    return Identity(
+        sub=f"{PW_PREFIX}{account.id}", email=f"u{account.id}@{accounts.FAKE_EMAIL_DOMAIN}", name=account.username
+    )
+
+
+def _account_of(identity: Identity) -> accounts.Account | None:
+    if identity.sub.startswith(PW_PREFIX):
+        return accounts.find(account_id=int(identity.sub.removeprefix(PW_PREFIX)))
+    return accounts.find(google_sub=identity.sub)
 
 
 def get_identity(request: Request) -> Identity:
@@ -64,7 +94,7 @@ def build_auth_router(on_login: Callable[[Identity], None] | None = None) -> API
 
     @router.get("/config")
     def auth_config() -> dict:
-        return {"google": settings.google_enabled, "dev": settings.is_dev}
+        return {"google": settings.google_enabled, "dev": settings.is_dev, "password": True}
 
     @router.get("/login")
     async def login(request: Request, next: str = "/"):
@@ -98,6 +128,63 @@ def build_auth_router(on_login: Callable[[Identity], None] | None = None) -> API
         identity = Identity(sub=f"dev:{body.email}", email=body.email, name=body.name or body.email.split("@")[0])
         sign_in(request, identity)
         return asdict(identity)
+
+    @router.post("/password-login")
+    def password_login(body: PasswordLoginIn, request: Request) -> dict:
+        key = body.username.strip().lower()
+        if accounts.too_many_fails(key):
+            raise HTTPException(status_code=429, detail="Sai quá nhiều lần. Bạn thử lại sau 15 phút nhé.")
+        account = accounts.authenticate(body.username, body.password)
+        if account is None:
+            accounts.record_fail(key)
+            raise HTTPException(status_code=401, detail="Sai tên đăng nhập hoặc mật khẩu")
+        accounts.clear_fails(key)
+        identity = identity_of(account)
+        sign_in(request, identity)
+        return asdict(identity)
+
+    @router.post("/register")
+    def register(body: PasswordLoginIn, request: Request) -> dict:
+        try:
+            account = accounts.register(body.username, body.password)
+        except accounts.AccountError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
+        identity = identity_of(account)
+        sign_in(request, identity)
+        return asdict(identity)
+
+    @router.get("/account")
+    def account(request: Request) -> dict:
+        identity = get_identity(request)
+        a = _account_of(identity)
+        return {"username": a.username if a else None, "linked": not identity.sub.startswith(PW_PREFIX)}
+
+    @router.post("/password")
+    def set_password(body: SetPasswordIn, request: Request) -> dict:
+        """Đặt/đổi username và mật khẩu cho người đang đăng nhập. Đăng nhập bằng Google thì đặt lại được
+        không cần mật khẩu cũ (Google đã xác minh); tài khoản tự đăng ký phải nhập đúng mật khẩu hiện tại."""
+        identity = get_identity(request)
+        try:
+            if identity.sub.startswith(PW_PREFIX):
+                current = _account_of(identity)
+                if current is None:
+                    raise HTTPException(status_code=401, detail="Chưa đăng nhập")
+                if not accounts.verify_password(body.current_password or "", current.password_hash):
+                    raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không đúng")
+                a = accounts.save_password(username=body.username, password=body.password, account_id=current.id)
+            else:
+                a = accounts.save_password(
+                    username=body.username,
+                    password=body.password,
+                    google_sub=identity.sub,
+                    email=identity.email,
+                    name=identity.name,
+                )
+        except accounts.AccountError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
+        if identity.sub.startswith(PW_PREFIX):
+            request.session[SESSION_KEY] = asdict(identity_of(a))  # tên hiển thị = username mới
+        return {"username": a.username}
 
     @router.post("/logout")
     def logout(request: Request) -> dict:

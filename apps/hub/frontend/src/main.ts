@@ -1,6 +1,6 @@
 import "@tori/ui/style.css";
 import "./style.css";
-import { api, ApiError, getMeta, h, mountHeader, type AuthConfig, type Me } from "@tori/ui";
+import { api, ApiError, getMeta, h, mountHeader, openLoginDialog, type AuthConfig, type Me } from "@tori/ui";
 
 interface AppInfo {
   name: string;
@@ -8,18 +8,6 @@ interface AppInfo {
   description: string;
   icon: string;
   url: string;
-}
-
-/** Google nếu đã cấu hình; không thì đăng nhập dev (chỉ có ở TORI_ENV=dev) */
-async function login(auth: AuthConfig): Promise<void> {
-  if (auth.google) {
-    location.href = "/api/auth/login?next=/";
-    return;
-  }
-  const email = prompt("Chế độ dev: đăng nhập không cần Google. Email:", "dev@example.com")?.trim();
-  if (!email) return;
-  await api.post("/api/auth/dev-login", { email });
-  location.reload();
 }
 
 async function boot() {
@@ -41,7 +29,7 @@ async function boot() {
       await api.post("/api/auth/logout");
       location.reload();
     },
-    onLogin: auth.google || auth.dev ? () => void login(auth) : undefined,
+    onLogin: () => openLoginDialog(auth, "/"),
   });
 
   main.replaceChildren(

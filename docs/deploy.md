@@ -120,6 +120,17 @@ hub hay ở app nào cũng là đăng nhập tất cả, đăng xuất cũng v�
 nên mỗi subdomain vẫn đăng nhập riêng; dùng `TORI_DOMAIN=tori.test` (README, Cách 2) để có đăng
 nhập chung ở local.
 
+Ngoài Google còn đăng nhập được bằng **tên đăng nhập + mật khẩu**:
+
+- Ai cũng tự đăng ký được ở trang đăng nhập. Tài khoản tự đăng ký có dữ liệu riêng, không xem được
+  dữ liệu của tài khoản Google nào, và không xem được Bản tin (email không nằm trong `NEWS_OWNER_EMAILS`).
+- Đang đăng nhập Google thì bấm **Tài khoản** trên thanh tiêu đề để đặt tên đăng nhập + mật khẩu cho
+  chính tài khoản đó: lần sau đăng nhập bằng mật khẩu vẫn ra cùng dữ liệu. Quên mật khẩu thì đăng
+  nhập Google rồi đặt lại ở đó.
+- Tài khoản lưu ở schema `auth` (khi dùng `DATABASE_URL`) hoặc file `auth.db` trong volume `auth_data`
+  dùng chung cho mọi app (khi dùng SQLite). Mật khẩu chỉ lưu dạng băm (scrypt). Sai mật khẩu 5 lần
+  liền thì tên đó bị chặn đăng nhập 15 phút.
+
 ## 4b. Gmail cho app Bản tin
 
 App Bản tin đọc email bản tin do Claude gửi (scheduled task) bằng Gmail API, quyền chỉ đọc. Dùng
@@ -290,7 +301,7 @@ docker run --rm --env-file .env postgres:18-alpine sh -c 'pg_dump --no-owner "$D
 Image `postgres` phải cùng hoặc mới hơn phiên bản Postgres trên Neon.
 
 **Dùng SQLite**: dữ liệu mỗi app là một file SQLite trong volume Docker (ví dụ volume `tori_calendar_data`,
-`tori_news_data`).
+`tori_news_data`; tài khoản username/mật khẩu nằm ở `auth.db` trong volume `tori_auth_data`, thư mục `/auth`).
 Sao lưu an toàn khi app đang chạy:
 
 ```bash

@@ -1,4 +1,4 @@
-import { api, h, type AuthConfig } from "@tori/ui";
+import { api, createPasswordLogin, h, type AuthConfig } from "@tori/ui";
 
 export function renderLogin(root: HTMLElement, cfg: AuthConfig): void {
   const failed = new URLSearchParams(location.search).has("login_error");
@@ -40,8 +40,9 @@ export function renderLogin(root: HTMLElement, cfg: AuthConfig): void {
         ),
         failed ? h("p", { class: "error-text" }, "Đăng nhập Google không thành công. Bạn thử lại nhé.") : null,
         cfg.google ? h("a", { class: "btn btn-primary login-google", href: "/api/auth/login?next=/" }, "Đăng nhập với Google") : null,
+        cfg.password ? createPasswordLogin(() => (location.reload())) : null,
         cfg.dev ? devForm : null,
-        !cfg.google && !cfg.dev
+        !cfg.google && !cfg.dev && !cfg.password
           ? h("p", { class: "error-text" }, "Chưa cấu hình Google OAuth (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET).")
           : null,
       ),

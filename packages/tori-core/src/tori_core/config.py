@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     # Postgres (VD Neon): postgresql://... , mỗi app một schema. Trống hoặc "sqlite": SQLite trong DATA_DIR
     database_url: str = ""
+    # Tài khoản username/mật khẩu khi dùng SQLite: AUTH_DIR/auth.db (trống = DATA_DIR). Docker đặt một
+    # volume dùng chung cho mọi app, để đăng ký ở app này thì đăng nhập được ở app khác
+    auth_dir: Path | None = None
     static_dir: Path | None = None
     timezone: str = "Asia/Ho_Chi_Minh"
 

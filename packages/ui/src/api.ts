@@ -137,6 +137,7 @@ export interface Me {
 export interface AuthConfig {
   google: boolean;
   dev: boolean;
+  password: boolean;
 }
 
 export const getMeta = () => api.get<Meta>("/api/meta");

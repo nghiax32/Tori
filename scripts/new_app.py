@@ -108,7 +108,8 @@ def main() -> None:
         f"    image: ${{IMAGE_PREFIX:-tori}}-{name}:${{TAG:-latest}}\n"
         f"    build: {{ context: ., dockerfile: apps/{name}/Dockerfile }}\n"
         f"    volumes:\n"
-        f"      - {module}_data:/data\n\n",
+        f"      - {module}_data:/data\n"
+        f"      - auth_data:/auth\n\n",
     )
     insert_before(COMPOSE, "# @new-app-volume", f"  {module}_data:\n")
     with CADDYFILE.open("a", encoding="utf-8") as f:

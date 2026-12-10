@@ -1,4 +1,5 @@
 import type { Me } from "./api";
+import { openAccountDialog } from "./auth";
 import { h } from "./dom";
 
 export interface HeaderOptions {
@@ -49,6 +50,17 @@ export function mountHeader(target: HTMLElement, opts: HeaderOptions): void {
         { class: "tori-header__user" },
         user.picture ? h("img", { class: "tori-avatar", src: user.picture, alt: "", referrerpolicy: "no-referrer" }) : null,
         h("span", { title: user.email }, user.name || user.email),
+        h(
+          "button",
+          {
+            class: "btn btn-ghost btn-sm tori-header__account",
+            title: "Tên đăng nhập và mật khẩu",
+            "aria-label": "Tài khoản",
+            onclick: () => void openAccountDialog(),
+          },
+          h("span", { class: "tori-header__account-icon", "aria-hidden": "true" }, "👤"),
+          h("span", { class: "tori-header__account-text" }, "Tài khoản"),
+        ),
         opts.onLogout ? h("button", { class: "btn btn-ghost btn-sm", onclick: opts.onLogout }, "Đăng xuất") : null,
       )
     : opts.onLogin
