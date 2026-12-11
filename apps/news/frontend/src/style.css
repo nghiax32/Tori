@@ -475,6 +475,50 @@
   font-size: var(--text-sm);
 }
 
+/* Tìm trong bản tin: tô chỗ khớp, thanh nổi đếm và nhảy giữa các chỗ khớp */
+mark.news-hit {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: #fde68a;
+  color: inherit;
+}
+mark.news-hit.is-current {
+  background: #f59e0b;
+  color: #1d1c1a;
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+.news-find {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.news-find[hidden] {
+  display: none;
+}
+.news-find__count {
+  min-width: 4.5em;
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] mark.news-hit {
+  background: #6b5310;
+}
+:root[data-theme="dark"] mark.news-hit.is-current {
+  background: #f59e0b;
+}
+
 @media (max-width: 760px) {
   .news-layout {
     grid-template-columns: 1fr;

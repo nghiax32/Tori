@@ -13,6 +13,7 @@ import {
   type AuthConfig,
   type Me,
 } from "@tori/ui";
+import { FindBar, highlight, queryWords } from "./find";
 import { renderStructured, updatedLine, type Structure } from "./reader";
 
 type Edition = "morning" | "weekly" | "tech";
@@ -73,6 +74,7 @@ class NewsView {
   private readonly list = h("nav", { class: "news-list card", "aria-label": "Các bản tin" });
   private readonly reader = h("article", { class: "news-reader card" });
   private readonly status = h("div", { class: "news-status" });
+  private readonly find = new FindBar();
   private readonly syncBtn = h("button", { class: "btn btn-sm", type: "button" }, "Quét ngay") as HTMLButtonElement;
 
   constructor(private readonly root: HTMLElement) {
@@ -99,6 +101,12 @@ class NewsView {
         void this.loadList();
       }, 200);
     });
+    // Enter / Shift+Enter: sang chỗ khớp tiếp theo / trước đó trong bản tin đang đọc
+    search.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      this.find.go(e.shiftKey ? -1 : 1);
+    });
 
     this.syncBtn.addEventListener("click", async () => {
       this.syncBtn.disabled = true;
@@ -118,6 +126,7 @@ class NewsView {
         { class: "news" },
         h("div", { class: "news-toolbar" }, h("div", { class: "news-search" }, search), this.status, this.syncBtn),
         h("div", { class: "news-layout" }, this.list, this.reader),
+        this.find.el,
       ),
     );
     void swrGet<Status>("/api/status", undefined, (s) => this.renderStatus(s));
@@ -243,6 +252,7 @@ class NewsView {
     this.syncUrl();
     if (!this.selectedId) {
       this.reader.replaceChildren(h("p", { class: "muted" }, "Chọn một bản tin để đọc."));
+      this.find.set([], false);
       return;
     }
     const id = this.selectedId;
@@ -265,7 +275,9 @@ class NewsView {
         b.structure ? updatedLine(b.structure) ?? "" : "",
         body,
       );
-      if (scroll) this.reader.scrollIntoView({ behavior: "smooth", block: "start" });
+      const marks = highlight(this.reader, queryWords(this.query), ".news-toc");
+      const jumped = this.find.set(marks, !!this.query);
+      if (scroll && !jumped) this.reader.scrollIntoView({ behavior: "smooth", block: "start" });
       scroll = false;
     });
   }
