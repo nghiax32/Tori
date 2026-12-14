@@ -52,25 +52,80 @@ const ICONS: Record<ThemePref, string> = {
   dark: icon('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
 };
 const LABELS: Record<ThemePref, string> = { auto: "Tự động (theo máy)", light: "Sáng", dark: "Tối" };
-const NEXT: Record<ThemePref, ThemePref> = { auto: "light", light: "dark", dark: "auto" };
+const ORDER: ThemePref[] = ["auto", "light", "dark"];
 
-/** Nút trên thanh tiêu đề: bấm để lần lượt đổi Tự động → Sáng → Tối. */
-export function createThemeToggle(hubUrl: string): HTMLButtonElement {
+/** Nút trên thanh tiêu đề: bấm mở danh sách Tự động / Sáng / Tối để chọn. */
+export function createThemeToggle(hubUrl: string): HTMLElement {
   watchTheme();
   applyTheme();
-  const btn = h("button", { type: "button", class: "btn btn-ghost btn-sm btn-icon tori-theme-btn" });
+  const btn = h("button", {
+    type: "button",
+    class: "btn btn-ghost btn-sm btn-icon tori-theme-btn",
+    "aria-haspopup": "menu",
+    "aria-expanded": "false",
+  });
+  const items = ORDER.map((pref) => {
+    const item = h(
+      "button",
+      { type: "button", class: "tori-theme-menu__item", role: "menuitemradio", "data-pref": pref },
+      h("span", { class: "tori-theme-menu__icon" }),
+      h("span", { class: "tori-theme-menu__label" }, LABELS[pref]),
+      h("span", { class: "tori-theme-menu__check", "aria-hidden": "true" }, "✓"),
+    );
+    (item.firstChild as HTMLElement).innerHTML = ICONS[pref];
+    item.addEventListener("click", () => {
+      setThemePref(pref, hubUrl);
+      render();
+      close(true);
+    });
+    return item;
+  });
+  const menu = h("div", { class: "tori-theme-menu", role: "menu", "aria-label": "Giao diện", hidden: true }, ...items);
+  const wrap = h("div", { class: "tori-theme" }, btn, menu);
+
   const render = () => {
     const pref = getThemePref();
     btn.innerHTML = ICONS[pref];
-    const label = `Giao diện: ${LABELS[pref]}. Bấm để chuyển sang ${LABELS[NEXT[pref]]}`;
+    const label = `Giao diện: ${LABELS[pref]}`;
     btn.title = label;
     btn.setAttribute("aria-label", label);
+    for (const item of items) item.setAttribute("aria-checked", String(item.dataset.pref === pref));
   };
-  btn.addEventListener("click", () => {
-    setThemePref(NEXT[getThemePref()], hubUrl);
-    render();
+  const onOutside = (e: PointerEvent) => {
+    if (!wrap.contains(e.target as Node)) close(false);
+  };
+  const open = () => {
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", onOutside);
+    items.find((i) => i.getAttribute("aria-checked") === "true")?.focus();
+  };
+  function close(focusBtn: boolean): void {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", onOutside);
+    if (focusBtn) btn.focus();
+  }
+
+  btn.addEventListener("click", () => (menu.hidden ? open() : close(false)));
+  wrap.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape") close(true);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      items[(at + step + items.length) % items.length].focus();
+    } else if (e.key === "Home") items[0].focus();
+    else if (e.key === "End") items[items.length - 1].focus();
+    else return;
+    e.preventDefault();
+  });
+  // Tab ra khỏi menu: đóng (bấm chuột ra ngoài đã có pointerdown lo)
+  wrap.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !wrap.contains(e.relatedTarget as Node)) close(false);
   });
   document.addEventListener("visibilitychange", () => btn.isConnected && render());
   render();
-  return btn;
+  return wrap;
 }

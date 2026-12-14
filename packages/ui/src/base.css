@@ -164,6 +164,15 @@ a {
     display: none;
   }
 }
+/* Biểu tượng nút Đăng xuất: chỉ hiện ở màn ≤400px (quy tắc ngay dưới) */
+.tori-header__user .tori-header__logout-icon {
+  display: none;
+  overflow: visible;
+}
+.tori-header__logout-icon svg {
+  width: 18px;
+  height: 18px;
+}
 /* ≤400px: tên người dùng vốn đã co hết chỗ, bỏ hẳn; nút gọn lại để không tràn ngang */
 @media (max-width: 400px) {
   .tori-header__inner .tori-header__user {
@@ -175,11 +184,94 @@ a {
   .tori-header__user .btn {
     padding-inline: 6px;
   }
+  /* Thêm nút giao diện thì vẫn tràn: nút Đăng xuất chỉ còn biểu tượng, lề và nút giao diện hẹp lại */
+  .tori-header__inner {
+    gap: 6px;
+    padding: 0 var(--space-3);
+  }
+  .tori-header__inner > .btn {
+    padding-inline: 8px;
+  }
+  .tori-header__user .tori-header__logout-icon {
+    display: inline-flex;
+  }
+  .tori-header__user .tori-header__logout-text {
+    display: none;
+  }
+  .tori-header__inner .tori-theme-btn {
+    width: 32px;
+  }
 }
 /* Nút đổi giao diện sáng/tối (theme.ts): vuông, không bị co khi thanh tiêu đề chật */
 .tori-theme-btn {
   width: 34px;
   flex: none;
+}
+/* Danh sách chọn giao diện, mở dưới nút */
+.tori-theme {
+  position: relative;
+  flex: none;
+}
+.tori-theme-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.tori-theme-menu[hidden] {
+  display: none;
+}
+.tori-theme-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.tori-theme-menu__item:hover,
+.tori-theme-menu__item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+.tori-theme-menu__icon {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+}
+.tori-theme-menu__icon svg {
+  width: 100%;
+  height: 100%;
+}
+.tori-theme-menu__label {
+  flex: 1;
+  white-space: nowrap;
+}
+.tori-theme-menu__check {
+  color: var(--accent);
+  font-weight: 700;
+  visibility: hidden;
+}
+.tori-theme-menu__item[aria-checked="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tori-theme-menu__item[aria-checked="true"] .tori-theme-menu__check {
+  visibility: visible;
 }
 .tori-header__user {
   display: flex;

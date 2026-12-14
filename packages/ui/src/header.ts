@@ -42,6 +42,19 @@ function createClock(): HTMLElement {
   return el;
 }
 
+/** Nút Đăng xuất: hiện chữ, màn rất hẹp (≤400px) chỉ hiện biểu tượng */
+function createLogoutButton(onLogout: () => void): HTMLButtonElement {
+  const icon = h("span", { class: "tori-header__logout-icon", "aria-hidden": "true" });
+  icon.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>';
+  return h(
+    "button",
+    { class: "btn btn-ghost btn-sm tori-header__logout", title: "Đăng xuất", "aria-label": "Đăng xuất", onclick: onLogout },
+    icon,
+    h("span", { class: "tori-header__logout-text" }, "Đăng xuất"),
+  );
+}
+
 /** Thanh tiêu đề chung: "Tori / Tên app ........ avatar  Đăng xuất". */
 export function mountHeader(target: HTMLElement, opts: HeaderOptions): void {
   const user = opts.user;
@@ -62,7 +75,7 @@ export function mountHeader(target: HTMLElement, opts: HeaderOptions): void {
           h("span", { class: "tori-header__account-icon", "aria-hidden": "true" }, "👤"),
           h("span", { class: "tori-header__account-text" }, "Tài khoản"),
         ),
-        opts.onLogout ? h("button", { class: "btn btn-ghost btn-sm", onclick: opts.onLogout }, "Đăng xuất") : null,
+        opts.onLogout ? createLogoutButton(opts.onLogout) : null,
       )
     : opts.onLogin
       ? h("button", { class: "btn btn-sm", onclick: opts.onLogin }, "Đăng nhập")
