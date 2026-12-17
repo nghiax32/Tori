@@ -218,6 +218,51 @@ def test_api_list_search_and_read(client):
     assert "<script>" not in unsafe and 'href="javascript' not in unsafe  # chỉ còn là chữ, không thành thẻ/link
 
 
+def test_api_months_and_month_filter(client):
+    with SessionLocal() as s:
+        for day, edition, text in [
+            (date(2026, 11, 30), "morning", "lai suat"),
+            (date(2026, 12, 1), "morning", "nvidia"),
+            (date(2026, 12, 1), "tech", "nvidia lai suat"),
+            (date(2026, 12, 31), "morning", "nvidia"),
+            (date(2027, 1, 1), "morning", "nvidia"),
+            (date(2026, 12, 2), "evening", "nvidia"),  # bản tối cũ: không đếm, không liệt kê
+        ]:
+            s.add(
+                Bulletin(
+                    gmail_id=f"{day}-{edition}",
+                    edition=edition,
+                    bulletin_date=day,
+                    title=text,
+                    body_md=text,
+                    search_text=text,
+                    received_at=datetime.combine(day, time(1), tzinfo=UTC),
+                )
+            )
+        s.commit()
+
+    months = client.get("/api/bulletins/months").json()
+    assert months == [
+        {"month": "2027-01", "count": 1},
+        {"month": "2026-12", "count": 3},
+        {"month": "2026-11", "count": 1},
+    ]
+    assert client.get("/api/bulletins/months", params={"q": "lai suat"}).json() == [
+        {"month": "2026-12", "count": 1},
+        {"month": "2026-11", "count": 1},
+    ]
+
+    dec = client.get("/api/bulletins", params={"month": "2026-12"}).json()
+    assert [(i["bulletin_date"], i["edition"]) for i in dec] == [
+        ("2026-12-31", "morning"),
+        ("2026-12-01", "tech"),
+        ("2026-12-01", "morning"),
+    ]
+    found = client.get("/api/bulletins", params={"month": "2026-12", "q": "lai suat"}).json()
+    assert [i["edition"] for i in found] == ["tech"]
+    assert client.get("/api/bulletins", params={"month": "2026-13"}).status_code == 422
+
+
 def test_api_owner_only(client, monkeypatch):
     assert client.get("/api/status").status_code == 200  # dev, chưa đặt NEWS_OWNER_EMAILS: ai đăng nhập cũng xem được
     monkeypatch.setenv("NEWS_OWNER_EMAILS", "someone@example.com")

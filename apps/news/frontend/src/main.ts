@@ -3,6 +3,7 @@ import "./style.css";
 import {
   api,
   ApiError,
+  createDateInput,
   getMeta,
   h,
   mountHeader,
@@ -23,6 +24,11 @@ interface BulletinSummary {
   edition: Edition;
   bulletin_date: string;
   title: string;
+}
+
+interface MonthCount {
+  month: string; // "2026-12"
+  count: number;
 }
 
 interface Bulletin extends BulletinSummary {
@@ -53,6 +59,12 @@ function dayLabel(iso: string): string {
   return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
 }
 
+/** "2026-12" -> "Tháng 12/2026" */
+function monthLabel(month: string): string {
+  const [y, m] = month.split("-");
+  return `Tháng ${Number(m)}/${y}`;
+}
+
 /** Giờ Việt Nam, VD "08:00 13/11" */
 function timeLabel(iso: string): string {
   return new Intl.DateTimeFormat("vi-VN", {
@@ -66,12 +78,20 @@ function timeLabel(iso: string): string {
 }
 
 class NewsView {
-  private items: BulletinSummary[] = [];
+  // Danh sách gom theo tháng: biết trước số bản tin mỗi tháng, bản tin của tháng chỉ tải khi mở tháng đó
+  private months: MonthCount[] = [];
+  private readonly openMonths = new Set<string>();
+  private readonly monthItems = new Map<string, BulletinSummary[]>();
+  private selectedMonth: string | null = null; // tháng của bản tin đang đọc
   private selectedId: number | null = null;
   private query = "";
   private loadSeq = 0;
   private disposeReader: (() => void) | null = null;
   private readonly list = h("nav", { class: "news-list card", "aria-label": "Các bản tin" });
+  private readonly listBody = h("div", { class: "news-list__body" });
+  // Ô ngày luôn dd/mm/yyyy (ô date gốc của trình duyệt hiện theo ngôn ngữ trình duyệt, VD mm/dd/yyyy)
+  private readonly jumpInput = createDateInput({ onChange: (iso) => iso !== null && void this.jumpTo(iso) });
+  private readonly jumpMsg = h("p", { class: "muted news-jump__msg", role: "status" });
   private readonly reader = h("article", { class: "news-reader card" });
   private readonly status = h("div", { class: "news-status" });
   private readonly find = new FindBar();
@@ -129,8 +149,28 @@ class NewsView {
         this.find.el,
       ),
     );
+    this.jumpInput.input.classList.add("input");
+    this.jumpInput.input.setAttribute("aria-label", "Đi tới ngày");
+    this.jumpInput.el.classList.add("news-jump__input");
+    this.list.replaceChildren(
+      h("div", { class: "news-jump" }, h("span", { class: "news-jump__label" }, "Đi tới ngày"), this.jumpInput.el),
+      this.jumpMsg,
+      this.listBody,
+    );
     void swrGet<Status>("/api/status", undefined, (s) => this.renderStatus(s));
-    void this.loadList();
+    void this.boot();
+  }
+
+  /** Mở bằng link có ?id=: tải bản tin trước để biết nó thuộc tháng nào, rồi mở đúng tháng đó */
+  private async boot(): Promise<void> {
+    if (this.selectedId) {
+      try {
+        await this.loadBulletin();
+      } catch {
+        this.selectedId = null; // bản tin không còn: mở bản mới nhất
+      }
+    }
+    await this.loadList();
   }
 
   private syncUrl(): void {
@@ -157,11 +197,44 @@ class NewsView {
 
   private async loadList(): Promise<void> {
     const seq = ++this.loadSeq;
+    const q = this.query;
+    this.monthItems.clear();
     let first = true;
-    await swrGet<BulletinSummary[]>("/api/bulletins", { q: this.query }, (items) => {
+    await swrGet<MonthCount[]>("/api/bulletins/months", { q }, (months) => {
       if (seq !== this.loadSeq) return;
+      this.months = months;
+      const keys = new Set(months.map((m) => m.month));
+      for (const m of [...this.openMonths]) if (!keys.has(m)) this.openMonths.delete(m);
+      this.renderList();
+      if (!first) return;
+      first = false;
+      // Mở tháng của bản tin đang đọc (nếu tháng đó có bản khớp), không thì tháng mới nhất
+      const target = this.selectedMonth && keys.has(this.selectedMonth) ? this.selectedMonth : months[0]?.month;
+      if (!target) {
+        this.selectedId = null;
+        void this.loadBulletin();
+        return;
+      }
+      this.openMonths.add(target);
+      for (const m of this.openMonths) void this.loadMonth(m, m === target);
+    });
+  }
+
+  /**
+   * Tải bản tin của một tháng. `pick`: tháng chính của danh sách; bản đang đọc không có trong tháng
+   * (VD không khớp từ khoá) thì chọn bản mới nhất của tháng.
+   */
+  private async loadMonth(month: string, pick = false): Promise<void> {
+    const q = this.query;
+    let first = true;
+    await swrGet<BulletinSummary[]>("/api/bulletins", { q, month }, (items) => {
+      if (q !== this.query) return;
+      this.monthItems.set(month, items);
+      if (!pick) {
+        this.renderList();
+        return;
+      }
       const prev = this.selectedId;
-      this.items = items;
       if (!items.some((b) => b.id === this.selectedId)) this.selectedId = items[0]?.id ?? null;
       this.renderList();
       // danh sách mới tải về chỉ khác bản đã lưu: không mở lại bản tin đang đọc
@@ -170,55 +243,123 @@ class NewsView {
     });
   }
 
+  private toggleMonth(month: string): void {
+    if (this.openMonths.has(month)) this.openMonths.delete(month);
+    else {
+      this.openMonths.add(month);
+      if (!this.monthItems.has(month)) void this.loadMonth(month);
+    }
+    this.renderList();
+  }
+
+  /** Ô "Đi tới ngày": mở tháng chứa ngày đó và đọc bản tin của ngày (thời sự, rồi công nghệ, rồi tổng hợp tuần) */
+  private async jumpTo(day: string): Promise<void> {
+    this.jumpMsg.textContent = "";
+    if (!day) return;
+    const month = day.slice(0, 7);
+    const [y, m, d] = day.split("-");
+    const notFound = `Không có bản tin ngày ${d}/${m}/${y}${this.query ? " khớp từ khoá" : ""}.`;
+    if (!this.months.some((x) => x.month === month)) {
+      this.jumpMsg.textContent = notFound;
+      return;
+    }
+    if (!this.openMonths.has(month)) {
+      this.openMonths.add(month);
+      this.renderList();
+    }
+    if (!this.monthItems.has(month)) await this.loadMonth(month);
+    const sameDay = (this.monthItems.get(month) ?? []).filter((b) => b.bulletin_date === day);
+    const b = (["morning", "tech", "weekly"] as Edition[]).map((e) => sameDay.find((x) => x.edition === e)).find(Boolean);
+    if (!b) {
+      this.jumpMsg.textContent = notFound;
+      return;
+    }
+    this.select(b);
+    this.listBody.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  }
+
+  private select(b: BulletinSummary): void {
+    this.jumpMsg.textContent = "";
+    this.selectedId = b.id;
+    this.selectedMonth = b.bulletin_date.slice(0, 7);
+    this.renderList();
+    void this.loadBulletin(true);
+  }
+
   private renderList(): void {
-    if (!this.items.length) {
-      this.list.replaceChildren(
+    if (!this.months.length) {
+      this.listBody.replaceChildren(
         h("p", { class: "muted news-empty" }, this.query ? "Không có bản tin nào khớp." : "Chưa có bản tin nào."),
       );
       return;
     }
+    this.listBody.replaceChildren(
+      h(
+        "ul",
+        { class: "news-months" },
+        ...this.months.map(({ month, count }) => {
+          const open = this.openMonths.has(month);
+          const items = this.monthItems.get(month);
+          return h(
+            "li",
+            { class: `news-month${open ? " is-open" : ""}` },
+            h(
+              "button",
+              {
+                type: "button",
+                class: "news-month__head",
+                "aria-expanded": open ? "true" : "false",
+                onclick: () => this.toggleMonth(month),
+              },
+              h("span", { class: "news-month__chevron", "aria-hidden": "true" }, "▸"),
+              h("span", { class: "news-month__label" }, monthLabel(month)),
+              h("span", { class: "news-month__count" }, String(count)),
+            ),
+            open ? (items ? this.dayRows(items) : h("p", { class: "muted news-empty" }, "Đang tải…")) : null,
+          );
+        }),
+      ),
+    );
+  }
+
+  /** Các bản tin của một tháng, gom theo ngày */
+  private dayRows(items: BulletinSummary[]): HTMLElement {
     // Gom theo ngày: mỗi ngày một dòng, nút Thời sự / Công nghệ. Tổng hợp tuần là một dòng riêng,
     // đứng trên ngày cuối tuần (bulletin_date là ngày cuối tuần)
     const rows = new Map<string, BulletinSummary[]>();
-    for (const b of this.items) {
+    for (const b of items) {
       const key = b.edition === "weekly" ? `weekly:${b.id}` : b.bulletin_date;
       rows.set(key, [...(rows.get(key) ?? []), b]);
     }
-    const select = (b: BulletinSummary) => {
-      this.selectedId = b.id;
-      this.renderList();
-      void this.loadBulletin(true);
-    };
-    this.list.replaceChildren(
-      h(
-        "ul",
-        { class: "news-days" },
-        ...[...rows].map(([day, bulletins]) =>
-          bulletins[0].edition === "weekly" ? this.weeklyRow(bulletins[0], select) : h(
-            "li",
-            { class: "news-day" },
-            h("span", { class: "news-day__date" }, dayLabel(day)),
-            h(
-              "span",
-              { class: "news-day__editions" },
-              ...(["morning", "tech"] as Edition[]).map((edition) => {
-                const b = bulletins.find((x) => x.edition === edition);
-                if (!b) {
-                  return h("span", { class: `news-edition news-edition--none news-edition--${edition}` }, EDITION[edition]);
-                }
-                return h(
-                  "button",
-                  {
-                    type: "button",
-                    class: `news-edition news-edition--${edition}${b.id === this.selectedId ? " is-active" : ""}`,
-                    "aria-pressed": b.id === this.selectedId ? "true" : "false",
-                    title: b.title,
-                    onclick: () => select(b),
-                  },
-                  EDITION[edition],
-                );
-              }),
-            ),
+    const select = (b: BulletinSummary) => this.select(b);
+    return h(
+      "ul",
+      { class: "news-days" },
+      ...[...rows].map(([day, bulletins]) =>
+        bulletins[0].edition === "weekly" ? this.weeklyRow(bulletins[0], select) : h(
+          "li",
+          { class: "news-day" },
+          h("span", { class: "news-day__date" }, dayLabel(day)),
+          h(
+            "span",
+            { class: "news-day__editions" },
+            ...(["morning", "tech"] as Edition[]).map((edition) => {
+              const b = bulletins.find((x) => x.edition === edition);
+              if (!b) {
+                return h("span", { class: `news-edition news-edition--none news-edition--${edition}` }, EDITION[edition]);
+              }
+              return h(
+                "button",
+                {
+                  type: "button",
+                  class: `news-edition news-edition--${edition}${b.id === this.selectedId ? " is-active" : ""}`,
+                  "aria-pressed": b.id === this.selectedId ? "true" : "false",
+                  title: b.title,
+                  onclick: () => select(b),
+                },
+                EDITION[edition],
+              );
+            }),
           ),
         ),
       ),
@@ -258,6 +399,13 @@ class NewsView {
     const id = this.selectedId;
     await swrGet<Bulletin>(`/api/bulletins/${id}`, undefined, (b) => {
       if (id !== this.selectedId) return;
+      // Bản tin thuộc tháng đang đóng (VD mở bằng link): mở tháng đó trên danh sách
+      this.selectedMonth = b.bulletin_date.slice(0, 7);
+      if (this.months.some((m) => m.month === this.selectedMonth) && !this.openMonths.has(this.selectedMonth)) {
+        this.openMonths.add(this.selectedMonth);
+        if (!this.monthItems.has(this.selectedMonth)) void this.loadMonth(this.selectedMonth);
+        this.renderList();
+      }
       this.disposeReader?.();
       this.disposeReader = null;
       const body = h("div", { class: "news-body" });

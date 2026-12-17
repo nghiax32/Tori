@@ -1,9 +1,9 @@
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import case, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session
 from tori_core import Identity, get_identity, get_settings
 
@@ -59,24 +59,57 @@ def _utc(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
-@router.get("/bulletins")
-def list_bulletins(_: OwnerDep, session: SessionDep, q: str = "", limit: int = 200) -> list[BulletinSummary]:
-    """Mới nhất trước; trong một ngày: tổng hợp tuần, bản công nghệ, rồi bản thời sự.
-    Bản tối cũ (đã bỏ) vẫn nằm trong DB nhưng không liệt kê."""
-    stmt = (
-        select(Bulletin)
-        .where(Bulletin.edition != "evening")
-        .order_by(
-            Bulletin.bulletin_date.desc(),
-            case(
-                (Bulletin.edition == "weekly", 0),
-                (Bulletin.edition == "tech", 1),
-                else_=2,
-            ),
-        )
-    )
+class MonthCount(BaseModel):
+    month: str  # "2026-12"
+    count: int
+
+
+def _visible(q: str) -> Select[tuple[Bulletin]]:
+    """Bản tin được liệt kê: bỏ bản tối cũ (đã bỏ, vẫn nằm trong DB); có `q` thì phải chứa mọi từ (không dấu)."""
+    stmt = select(Bulletin).where(Bulletin.edition != "evening")
     for word in normalize(q).split():
         stmt = stmt.where(Bulletin.search_text.contains(word, autoescape=True))
+    return stmt
+
+
+@router.get("/bulletins/months")
+def list_months(_: OwnerDep, session: SessionDep, q: str = "") -> list[MonthCount]:
+    """Các tháng có bản tin (khớp `q`) và số bản tin mỗi tháng, mới nhất trước."""
+    stmt = (
+        _visible(q)
+        .with_only_columns(Bulletin.bulletin_date, func.count())
+        .group_by(Bulletin.bulletin_date)
+    )
+    counts: dict[str, int] = {}
+    for day, n in session.execute(stmt):
+        key = day.strftime("%Y-%m")
+        counts[key] = counts.get(key, 0) + n
+    return [MonthCount(month=m, count=n) for m, n in sorted(counts.items(), reverse=True)]
+
+
+@router.get("/bulletins")
+def list_bulletins(
+    _: OwnerDep,
+    session: SessionDep,
+    q: str = "",
+    month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None,
+    limit: int = 200,
+) -> list[BulletinSummary]:
+    """Mới nhất trước; trong một ngày: tổng hợp tuần, bản công nghệ, rồi bản thời sự.
+    `month` ("2026-12"): chỉ bản tin của tháng đó."""
+    stmt = _visible(q).order_by(
+        Bulletin.bulletin_date.desc(),
+        case(
+            (Bulletin.edition == "weekly", 0),
+            (Bulletin.edition == "tech", 1),
+            else_=2,
+        ),
+    )
+    if month:
+        y, m = map(int, month.split("-"))
+        start = date(y, m, 1)
+        end = date(y + m // 12, m % 12 + 1, 1)
+        stmt = stmt.where(Bulletin.bulletin_date >= start, Bulletin.bulletin_date < end)
     return [BulletinSummary.model_validate(b, from_attributes=True) for b in session.scalars(stmt.limit(min(limit, 500)))]
 
 
