@@ -10,6 +10,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite")
     monkeypatch.setenv("AUTH_DIR", str(tmp_path))
     monkeypatch.setenv("TORI_ENV", "dev")
+    monkeypatch.setenv("AUTH_DISABLED", "false")
     monkeypatch.setenv("TORI_DOMAIN", "localhost")
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "x")  # bất kỳ, khác rỗng, để .env không thắng
     get_settings.cache_clear()
@@ -109,3 +110,24 @@ def test_password_endpoints_need_login(client):
     assert client.get("/api/auth/account").status_code == 401
     assert client.post("/api/auth/password", json={"username": "abc", "password": "12345678"}).status_code == 401
     assert client.get("/api/auth/config").json()["password"] is True
+
+
+def test_auth_disabled_uses_local_user(client, monkeypatch):
+    monkeypatch.setenv("AUTH_DISABLED", "true")
+    monkeypatch.setenv("LOCAL_USER_EMAIL", "minh@example.com")
+    get_settings.cache_clear()
+    me = client.get("/api/auth/me").json()  # không cần đăng nhập
+    # cùng danh tính với "Đăng nhập dev" bằng email đó: dữ liệu cũ vẫn thấy
+    assert me == {"sub": "dev:minh@example.com", "email": "minh@example.com", "name": "minh", "picture": None, "local": True}
+
+
+@pytest.mark.parametrize("env,email", [("prod", "minh@example.com"), ("dev", "")])
+def test_auth_disabled_needs_dev_and_email(monkeypatch, env, email):
+    monkeypatch.setenv("AUTH_DISABLED", "true")
+    monkeypatch.setenv("TORI_ENV", env)
+    monkeypatch.setenv("SECRET_KEY", "khoa-rieng-cho-test")
+    monkeypatch.setenv("LOCAL_USER_EMAIL", email)
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="AUTH_DISABLED"):
+        get_settings()
+    get_settings.cache_clear()

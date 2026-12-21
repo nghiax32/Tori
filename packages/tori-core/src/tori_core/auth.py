@@ -61,8 +61,17 @@ def _account_of(identity: Identity) -> accounts.Account | None:
     return accounts.find(google_sub=identity.sub)
 
 
+def local_identity() -> Identity:
+    """Người dùng duy nhất khi AUTH_DISABLED=true: cùng danh tính với "Đăng nhập dev" bằng LOCAL_USER_EMAIL."""
+    email = get_settings().local_user_email.strip()
+    return Identity(sub=f"dev:{email}", email=email, name=email.split("@")[0])
+
+
 def get_identity(request: Request) -> Identity:
     """Dependency: trả về người đang đăng nhập, hoặc 401."""
+    settings = get_settings()
+    if settings.auth_disabled:
+        return local_identity()
     data = request.session.get(SESSION_KEY)
     if not data:
         raise HTTPException(status_code=401, detail="Chưa đăng nhập")
@@ -193,6 +202,7 @@ def build_auth_router(on_login: Callable[[Identity], None] | None = None) -> API
 
     @router.get("/me")
     def me(request: Request) -> dict:
-        return asdict(get_identity(request))
+        # local: đăng nhập đang tắt, trang ẩn nút Đăng xuất / Tài khoản
+        return asdict(get_identity(request)) | ({"local": True} if get_settings().auth_disabled else {})
 
     return router

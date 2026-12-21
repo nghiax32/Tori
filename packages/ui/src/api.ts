@@ -132,6 +132,8 @@ export interface Me {
   email: string;
   name: string | null;
   picture: string | null;
+  /** Đăng nhập đang tắt (AUTH_DISABLED): app chạy một mình trên máy, không có Đăng xuất / Tài khoản */
+  local?: boolean;
 }
 
 export interface AuthConfig {

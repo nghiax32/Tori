@@ -5,6 +5,7 @@ import tempfile
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="news-test-")
 os.environ["DATABASE_URL"] = "sqlite"  # không dùng Postgres trong .env (biến rỗng thì .env vẫn thắng)
 os.environ["TORI_ENV"] = "dev"
+os.environ["AUTH_DISABLED"] = "false"  # .env của máy có thể tắt đăng nhập: test vẫn cần đăng nhập
 os.environ["TORI_DOMAIN"] = "localhost"  # không lấy domain trong .env: cookie phải gửi được tới host "testserver"
 os.environ["GOOGLE_CLIENT_ID"] = ""
 os.environ["GOOGLE_CLIENT_SECRET"] = ""

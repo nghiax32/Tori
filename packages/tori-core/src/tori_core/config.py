@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     secret_key: str = DEV_SECRET
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Chạy một mình trên máy (chỉ TORI_ENV=dev): bỏ đăng nhập, mọi request là người dùng LOCAL_USER_EMAIL.
+    # Danh tính giống "Đăng nhập dev" bằng email đó, nên dữ liệu đã tạo khi đăng nhập dev vẫn dùng được.
+    auth_disabled: bool = False
+    local_user_email: str = ""
 
     data_dir: Path = Path("data")
     # Postgres (VD Neon): postgresql://... , mỗi app một schema. Trống hoặc "sqlite": SQLite trong DATA_DIR
@@ -56,4 +60,8 @@ def get_settings() -> Settings:
     settings = Settings()
     if not settings.is_dev and settings.secret_key == DEV_SECRET:
         raise RuntimeError("TORI_ENV=prod nhưng SECRET_KEY vẫn là giá trị mặc định. Hãy đặt SECRET_KEY.")
+    if settings.auth_disabled and not settings.is_dev:
+        raise RuntimeError("AUTH_DISABLED=true chỉ dùng được khi TORI_ENV=dev (máy cá nhân).")
+    if settings.auth_disabled and "@" not in settings.local_user_email:
+        raise RuntimeError("AUTH_DISABLED=true cần LOCAL_USER_EMAIL: email của người dùng trên máy này.")
     return settings

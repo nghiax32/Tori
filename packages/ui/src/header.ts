@@ -64,18 +64,21 @@ export function mountHeader(target: HTMLElement, opts: HeaderOptions): void {
         { class: "tori-header__user" },
         user.picture ? h("img", { class: "tori-avatar", src: user.picture, alt: "", referrerpolicy: "no-referrer" }) : null,
         h("span", { title: user.email }, user.name || user.email),
-        h(
-          "button",
-          {
-            class: "btn btn-ghost btn-sm tori-header__account",
-            title: "Tên đăng nhập và mật khẩu",
-            "aria-label": "Tài khoản",
-            onclick: () => void openAccountDialog(),
-          },
-          h("span", { class: "tori-header__account-icon", "aria-hidden": "true" }, "👤"),
-          h("span", { class: "tori-header__account-text" }, "Tài khoản"),
-        ),
-        opts.onLogout ? createLogoutButton(opts.onLogout) : null,
+        // Đăng nhập đang tắt (app chạy một mình trên máy): không có Tài khoản / Đăng xuất
+        user.local
+          ? null
+          : h(
+              "button",
+              {
+                class: "btn btn-ghost btn-sm tori-header__account",
+                title: "Tên đăng nhập và mật khẩu",
+                "aria-label": "Tài khoản",
+                onclick: () => void openAccountDialog(),
+              },
+              h("span", { class: "tori-header__account-icon", "aria-hidden": "true" }, "👤"),
+              h("span", { class: "tori-header__account-text" }, "Tài khoản"),
+            ),
+        opts.onLogout && !user.local ? createLogoutButton(opts.onLogout) : null,
       )
     : opts.onLogin
       ? h("button", { class: "btn btn-sm", onclick: opts.onLogin }, "Đăng nhập")
