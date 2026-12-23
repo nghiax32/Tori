@@ -122,7 +122,8 @@ def test_auth_disabled_uses_local_user(client, monkeypatch):
 
 
 @pytest.mark.parametrize("env,email", [("prod", "minh@example.com"), ("dev", "")])
-def test_auth_disabled_needs_dev_and_email(monkeypatch, env, email):
+def test_auth_disabled_needs_dev_and_email(monkeypatch, tmp_path, env, email):
+    monkeypatch.chdir(tmp_path)  # không đọc .env của máy: LOCAL_USER_EMAIL rỗng sẽ lấy giá trị trong đó
     monkeypatch.setenv("AUTH_DISABLED", "true")
     monkeypatch.setenv("TORI_ENV", env)
     monkeypatch.setenv("SECRET_KEY", "khoa-rieng-cho-test")
