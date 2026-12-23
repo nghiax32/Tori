@@ -74,6 +74,41 @@ def test_parse_morning():
     assert "Open session" not in b.body_md and "preheader" not in b.body_md
 
 
+def test_parse_rendered_email_restores_markdown():
+    """Email đã chuyển markdown sang HTML cho ra cùng markdown như email kiểu cũ."""
+    paragraphs = [
+        "⚡ Bản tin thời sự — Thứ Tư, 23/12/2026\r\n🕗 Cập nhật lúc 06:01",
+        "<strong>⭐ Top 3 tin đáng chú ý</strong>",
+        "<strong>1. Dầu tăng.</strong> Brent lên 95 USD (+3%). Reuters qua AP (https://a.com/x) · "
+        "Tuổi Trẻ (https[://]tuoitre[.]vn/y[.]htm)",
+        "<strong>🌍 Thế giới</strong>",
+        "<strong>Tin A</strong> — 17:33\nNội dung &#34;A&#34;. (nguồn thứ cấp) Blog (chính thức) (https://b.com/z_(1))",
+        "<strong>📊 Thị trường</strong>",
+        "• Tài sản: S&amp;P 500 · Mức: 7.318,07\n• Tài sản: Vàng (USD/oz, 9h ET) · Mức: 3.586,42",
+        "<strong>⚠️ Chưa kiểm chứng</strong>\r\n- Chỉ có một nguồn (CNBC)",
+        "<strong>🔗 Sources</strong>\n- Space.com – Starship (https://c.com/s)",
+    ]
+    html = "".join(f'<p style="white-space: pre-line;">{p}</p>' for p in paragraphs)
+    msg = EmailMessage()
+    msg["Date"] = "Tue, 22 Dec 2026 23:04:44 +0000"
+    msg.set_content(f"<html><body>{html}</body></html>", subtype="html")
+    b = parse_message(msg.as_bytes(), TZ)
+    assert b is not None
+    assert b.title == "⚡ Bản tin thời sự — Thứ Tư, 23/12/2026"
+    assert b.body_md == (
+        "🕗 Cập nhật lúc 06:01\n\n"
+        "## ⭐ Top 3 tin đáng chú ý\n\n"
+        "**1. Dầu tăng.** Brent lên 95 USD (+3%). [Reuters qua AP](https://a.com/x) · "
+        "[Tuổi Trẻ](https[://]tuoitre[.]vn/y[.]htm)\n\n"
+        "## 🌍 Thế giới\n\n"
+        '**Tin A** — 17:33\nNội dung "A". (nguồn thứ cấp) [Blog (chính thức)](https://b.com/z_%281%29)\n\n'
+        "## 📊 Thị trường\n\n"
+        "| Tài sản | Mức |\n| --- | --- |\n| S&P 500 | 7.318,07 |\n| Vàng (USD/oz, 9h ET) | 3.586,42 |\n\n"
+        "## ⚠️ Chưa kiểm chứng\n\n- Chỉ có một nguồn (CNBC)\n\n"
+        "## 🔗 Sources\n\n- [Space.com – Starship](https://c.com/s)"
+    )
+
+
 def test_parse_current_title_skips_evening_and_fallbacks():
     b = parse_message(make_email("Bản tin thời sự — Thứ Ba, 17/11/2026\n\nTin."), TZ)
     assert (b.edition, b.bulletin_date) == ("morning", date(2026, 11, 17))
